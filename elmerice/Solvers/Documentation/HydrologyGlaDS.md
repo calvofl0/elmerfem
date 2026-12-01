@@ -17,6 +17,10 @@ If running on a “true” 3d mesh, the GlaDSchannelsSolver has to be executed o
 ## General Description
 The complete description of the equations solved by the GlaDS solver can be found in Werder et al. (2013). The implementation follows exactly these equations, except that optionally the hydraulic potential can be computed at the top of the water sheet instead than at the bed (keyword: Neglect Sheet Thickness in Potential).
 
+The sheet discharge `q` is by default computed with the power-law closure `q = -k_s h_s^{alpha} |grad Phi|^{beta-2} grad Phi`. An optional transition closure that interpolates between laminar and turbulent flow according to the Reynolds number can be enabled with the solver keyword `Sheet Discharge Transition Parameter` (dimensionless `omega`, default 0.0). When set to a non-zero value (e.g. `omega = 1/2000`) the discharge solves `(omega/nu)|q|^2 + |q| = k_s h_s^3 |grad Phi|`, i.e.
+`q = -(nu/2omega)(-1 + sqrt(1 + 4 (omega/nu) k_s h_s^3 |grad Phi|)) grad Phi/|grad Phi|`,
+where `nu` is the water kinematic viscosity (solver keyword `Sheet Discharge Kinematic Viscosity`, default 1.793e-6 m^2/s, i.e. water at ~0 degC / the pressure-melting point of subglacial water). With the default `omega = 0` the original power-law closure is used unchanged.
+
 The GlaDS solver solves for the hydraulic potential, the water sheet thickness and the cross-sectional area of the channels. Whereas the two first variables are nodal variable and define continuous fields, the Channel area is a discrete field only defined on the edge of the elements.
 
 The GlaDS model is composed of three solvers:

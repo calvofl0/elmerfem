@@ -110,6 +110,7 @@
           CycleElement=.FALSE., MABool = .FALSE., MaxHBool = .FALSE., LimitEffPres=.FALSE., &
           MinHBool=.FALSE., CycleNode=.FALSE., HaveMoulinMask=.FALSE.
      LOGICAL, SAVE :: UseGM, AllowSheetAtGL, ZeroSheetWithHP
+     REAL(KIND=dp), SAVE :: SheetTransOmega, SheetKinVisc
      LOGICAL, ALLOCATABLE ::  IsGhostNode(:), NoChannel(:), NodalNoChannel(:)
 
      ! For use in masking GlaDS floating shelves.  "MASK_HP" is for situations where
@@ -393,6 +394,17 @@
           ELSE
             ZeroSheetWithHP = .FALSE.
           END IF
+        END IF
+
+        SheetTransOmega = GetConstReal( SolverParams, 'Sheet Discharge Transition Parameter', Found )
+        IF (.NOT. Found) THEN
+           SheetTransOmega = 0.0_dp
+        END IF
+        SheetKinVisc = GetConstReal( SolverParams, 'Sheet Discharge Kinematic Viscosity', Found )
+        IF (.NOT. Found) THEN
+           ! Kinematic viscosity of water at ~0 degC (pressure-melting point of
+           ! subglacial water), in m^2/s
+           SheetKinVisc = 1.793e-6_dp
         END IF
 
         IfCalving: IF(Calving) THEN
@@ -2496,9 +2508,20 @@ END SUBROUTINE GetParametersChannel
     Ngrad = SQRT(SUM(gradPhi(1:dim)*gradPhi(1:dim)))
     IF (Ngrad < AEPS) Ngrad = AEPS
 
-    DO i=1,dim
-       Discharge(i) = -ks * (hsheet**na) * (Ngrad**(nb-2.0_dp)) * gradPhi(i) 
-    END DO
+    IF ( ABS( SheetTransOmega ) > AEPS ) THEN
+       ! Transition law (laminar <-> turbulent), solves (w/nu)|q|^2 + |q| = ks hs^3 |grad Phi|
+       ! Written in rationalized (cancellation-free) form; the |grad Phi| from the norm
+       ! cancels against the unit vector gradPhi/Ngrad.
+       DO i=1,dim
+          Discharge(i) = -2.0_dp * ks * ( hsheet**3 ) * gradPhi(i) / &
+               ( 1.0_dp + SQRT( 1.0_dp + 4.0_dp * ( SheetTransOmega / SheetKinVisc ) &
+               * ks * ( hsheet**3 ) * Ngrad ) )
+       END DO
+    ELSE
+       DO i=1,dim
+          Discharge(i) = -ks * (hsheet**na) * (Ngrad**(nb-2.0_dp)) * gradPhi(i)
+       END DO
+    END IF
 
 !------------------------------------------------------------------------------
   END SUBROUTINE SheetDischargeCompute
