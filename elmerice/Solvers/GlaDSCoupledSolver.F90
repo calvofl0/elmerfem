@@ -110,7 +110,7 @@
           CycleElement=.FALSE., MABool = .FALSE., MaxHBool = .FALSE., LimitEffPres=.FALSE., &
           MinHBool=.FALSE., CycleNode=.FALSE., HaveMoulinMask=.FALSE.
      LOGICAL, SAVE :: UseGM, AllowSheetAtGL, ZeroSheetWithHP
-     REAL(KIND=dp), SAVE :: SheetTransOmega, SheetKinVisc
+     REAL(KIND=dp), SAVE :: SheetTransOmega, SheetKinVisc, ChannelTransOmega
      LOGICAL, ALLOCATABLE ::  IsGhostNode(:), NoChannel(:), NodalNoChannel(:)
 
      ! For use in masking GlaDS floating shelves.  "MASK_HP" is for situations where
@@ -405,6 +405,10 @@
            ! Kinematic viscosity of water at ~0 degC (pressure-melting point of
            ! subglacial water), in m^2/s
            SheetKinVisc = 1.793e-6_dp
+        END IF
+        ChannelTransOmega = GetConstReal( SolverParams, 'Channel Conductance Transition Parameter', Found )
+        IF (.NOT. Found) THEN
+           ChannelTransOmega = 0.0_dp
         END IF
 
         IfCalving: IF(Calving) THEN
@@ -1977,6 +1981,17 @@ CONTAINS
    END SUBROUTINE SheetBoundary
 
 !------------------------------------------------------------------------------
+! Effective channel conductivity per unit cross-sectional area (Kc/S) for the
+! transitional (laminar<->turbulent) closure:
+!   Kc/S = 2 k_lc S / (1 + sqrt(1 + 4 (omega/nu) k_lc S^(3/2) |dphi/ds|))
+! Selected only when ChannelTransOmega /= 0; requires S >= 0.
+FUNCTION ChannelKcPerArea( Klc, S, Ngrad ) RESULT( KcS )
+  IMPLICIT NONE
+  REAL(KIND=dp) :: KcS, Klc, S, Ngrad
+  KcS = ( 2.0_dp * Klc * S ) / &
+       ( 1.0_dp + SQRT( 1.0_dp + 4.0_dp*(ChannelTransOmega/SheetKinVisc)*Klc*(S**1.5)*Ngrad ) )
+END FUNCTION ChannelKcPerArea
+!------------------------------------------------------------------------------
 SUBROUTINE ChannelCompose( MassMatrix, StiffMatrix, ForceVector, &
       NodalH, NodalHydPot, CArea, NodalKc, NodalAlphac, NodalBetac, NodalPhi0, NodalPhim, &
       NodalAc, Nodallc, Nodalng, NodalKs, NodalAlphas, NodalBetas, &  
@@ -2090,8 +2105,12 @@ SUBROUTINE ChannelCompose( MassMatrix, StiffMatrix, ForceVector, &
        Ks = Ks * Ngrad**(nbs-2.0) 
 
        Kc = SUM( NodalKc(1:n)*Basis(1:n))
-       Kc = Kc * CArea**nac                        
-       Kc = Kc * Ngrad**(nbc-2.0)  
+       IF ( ABS( ChannelTransOmega ) > AEPS ) THEN
+          Kc = MAX(CArea,0.0_dp) * ChannelKcPerArea( Kc, MAX(CArea,0.0_dp), Ngrad )
+       ELSE
+          Kc = Kc * CArea**nac
+          Kc = Kc * Ngrad**(nbc-2.0)
+       END IF
 
 ! Vclose velocity is split into Ac . S . (Phi0 - Phi)^n       
        PhiG = SUM(NodalHydPot(1:n)*Basis(1:n))
@@ -2263,8 +2282,12 @@ SUBROUTINE GetEvolveChannel(ALPHA, BETA, Qcc, CArea, NodalHydPot, NodalH, &
        Ks = Ks * Ngrad**(nbs-2.0_dp) 
 
        Kc = SUM( NodalKc(1:n) * Basis(1:n))
-       Kc = Kc * MAX(CArea,0.0)**(nac-1.0_dp) 
-       Kc = Kc * Ngrad**(nbc-2.0_dp)  
+       IF ( ABS( ChannelTransOmega ) > AEPS ) THEN
+          Kc = ChannelKcPerArea( Kc, MAX(CArea,0.0_dp), Ngrad )
+       ELSE
+          Kc = Kc * MAX(CArea,0.0)**(nac-1.0_dp)
+          Kc = Kc * Ngrad**(nbc-2.0_dp)
+       END IF
 
        PhiG = SUM(NodalHydPot(1:n)*Basis(1:n))
        Phi0 = SUM(NodalPhi0(1:n)*Basis(1:n))

@@ -21,6 +21,8 @@ The sheet discharge `q` is by default computed with the power-law closure `q = -
 `q = -(nu/2omega)(-1 + sqrt(1 + 4 (omega/nu) k_s h_s^3 |grad Phi|)) grad Phi/|grad Phi|`,
 where `nu` is the water kinematic viscosity (solver keyword `Sheet Discharge Kinematic Viscosity`, default 1.793e-6 m^2/s, i.e. water at ~0 degC / the pressure-melting point of subglacial water). With the default `omega = 0` the original power-law closure is used unchanged.
 
+The channel conductance per unit area `Kc/S` (entering the channel flux `Qc = -(Kc/S) S dphi/ds`) is by default the power-law closure `Kc/S = k_lc S^{alpha_c-1} |dphi/ds|^{beta_c-2}`. An independent laminar/turbulent transition can be enabled for channels with the solver keyword `Channel Conductance Transition Parameter` (dimensionless `omega`, default 0.0); it is separate from the sheet parameter above, so the sheet and channel closures may use different `omega`. When non-zero (e.g. `omega = 1/2000`) the per-area conductance becomes `Kc/S = 2 k_lc S / (1 + sqrt(1 + 4 (omega/nu) k_lc S^{3/2} |dphi/ds|))`, where `S` is the channel cross-sectional area, `k_lc` the material `Channel Conductivity`, and `nu` the kinematic viscosity (shared with the sheet closure via the solver keyword `Sheet Discharge Kinematic Viscosity`). With the default `omega = 0` the original power-law closure is used unchanged.
+
 The GlaDS solver solves for the hydraulic potential, the water sheet thickness and the cross-sectional area of the channels. Whereas the two first variables are nodal variable and define continuous fields, the Channel area is a discrete field only defined on the edge of the elements.
 
 The GlaDS model is composed of three solvers:
